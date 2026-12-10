@@ -1,0 +1,1506 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Oneir - Lucid Dreaming</title>
+    
+    <!-- Attached Eye Logo Favicon -->
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><path d='M12 50 Q50 16 88 50 Q50 84 12 50 Z' fill='%23ffffff'/><circle cx='50' cy='50' r='16' fill='%2310091c'/></svg>">
+
+    <!-- Cantarell Font -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cantarell:ital,wght@0,400;0,700;1,400;1,700&display=swap" rel="stylesheet">
+
+    <style>
+        /* =========================================================
+           BASE & ORIGINAL ONEIR DESIGN SYSTEM
+           ========================================================= */
+        :root {
+            --bg: #10091c;
+            --panel: #1e1036;
+            --control: #28144a;
+            --hover: #351b61;
+            --active: #402460;
+            --accent: #b89aff;
+            --text: #ffffff;
+            --muted: #c1b4d3;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+        }
+
+        body {
+            background-color: var(--bg);
+            font-family: "Cantarell", sans-serif;
+            color: var(--text);
+
+            margin: 0;
+            padding: 16px;
+
+            width: 100%;
+            height: 100vh;
+            height: 100dvh;
+
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+
+            overflow: hidden;
+        }
+
+        section {
+            flex: 1;
+            min-height: 0;
+            min-width: 0;
+            width: 100%;
+            padding: 18px 22px;
+            border-radius: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+
+        section > * {
+            flex-shrink: 0;
+        }
+
+        section h2, section h4, section p {
+            margin: 0;
+        }
+
+        [hidden] {
+            display: none !important;
+        }
+
+        /* Compact Top Navigation Bar */
+        #navigator {
+            background-color: var(--panel);
+            border-radius: 20px;
+            height: 62px;
+            width: 100%;
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 10px 20px;
+            overflow-x: auto;
+            overflow-y: hidden;
+        }
+
+        .logo {
+            display: flex;
+            align-items: center;
+            margin-right: auto;
+            gap: 10px;
+            flex-shrink: 0;
+        }
+
+        .logo svg {
+            width: 34px;
+            height: 34px;
+            flex-shrink: 0;
+        }
+
+        .logo h1 {
+            margin: 0;
+            font-size: 22px;
+        }
+
+        button {
+            background-color: var(--control);
+            border: none;
+            border-radius: 15px;
+            color: var(--text);
+            height: 100%;
+            width: 100px;
+            padding: 8px 14px;
+            flex-shrink: 0;
+            font-family: "Cantarell", sans-serif;
+            font-weight: bold;
+            cursor: pointer;
+            transition: background-color 0.18s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
+        }
+
+        button:hover:not(:disabled) {
+            background-color: var(--hover);
+            transform: translateY(-2px);
+            box-shadow: 0 6px 14px rgba(0, 0, 0, 0.32);
+        }
+
+        button:active:not(:disabled) {
+            transform: translateY(0);
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+        }
+
+        /* Page Transition Animation */
+        @keyframes pageFadeLower {
+            from {
+                opacity: 0;
+                transform: translateY(-12px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .page-enter {
+            animation: pageFadeLower 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
+        /* Card & Message Subtle Entrance */
+        @keyframes itemAppear {
+            from {
+                opacity: 0;
+                transform: translateY(-6px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .entry, .message, .stat {
+            animation: itemAppear 0.25s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+            transition: transform 0.2s ease, background-color 0.2s ease;
+        }
+
+        .stat:hover, .entry:hover {
+            transform: translateY(-2px);
+        }
+
+        section button {
+            height: auto;
+            width: auto;
+            min-height: 38px;
+        }
+
+        button[aria-current="page"] {
+            background-color: var(--active);
+        }
+
+        button:disabled {
+            opacity: 0.6;
+            cursor: default;
+        }
+
+        /* Scrollbars & Panels */
+        .scroll {
+            min-height: 0;
+            min-width: 0;
+            overflow-y: auto;
+            overflow-x: hidden;
+            overflow-wrap: anywhere;
+            scrollbar-width: thin;
+            scrollbar-color: var(--active) transparent;
+        }
+
+        .panel {
+            background-color: var(--panel);
+            border-radius: 20px;
+            width: 100%;
+            min-height: 120px;
+            padding: 18px;
+        }
+
+        #dashboard > .panel, #messages {
+            flex: 1 1 150px;
+            min-height: 100px;
+        }
+
+        .spacer {
+            display: block;
+            width: 100%;
+            height: 8px;
+            flex-shrink: 0;
+            pointer-events: none;
+        }
+
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background-color: var(--active);
+            border-radius: 20px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background-color: var(--hover);
+        }
+
+        button:disabled {
+            opacity: 0.6;
+            cursor: default;
+        }
+
+        /* Scrollbars & Panels */
+        .scroll {
+            min-height: 0;
+            min-width: 0;
+            overflow-y: auto;
+            overflow-x: hidden;
+            overflow-wrap: anywhere;
+            scrollbar-width: thin;
+            scrollbar-color: #402460 transparent;
+        }
+
+        .panel {
+            background-color: #1e1036;
+            border-radius: 20px;
+            width: 100%;
+            min-height: 120px;
+            padding: 18px;
+        }
+
+        #dashboard > .panel, #messages {
+            flex: 1 1 150px;
+            min-height: 100px;
+        }
+
+        .spacer {
+            display: block;
+            width: 100%;
+            height: 8px;
+            flex-shrink: 0;
+            pointer-events: none;
+        }
+
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background-color: #402460;
+            border-radius: 20px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background-color: #54318a;
+        }
+
+        /* Layout Helpers */
+        .stack {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .toolbar {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .toolbar h2, .toolbar h4 {
+            margin-right: auto;
+        }
+
+        .toolbar input {
+            flex: 1 1 160px;
+        }
+
+        input, textarea, select {
+            background: var(--control);
+            color: var(--text);
+            border: 0;
+            border-radius: 15px;
+            padding: 11px 15px;
+            font: inherit;
+            min-width: 0;
+            max-width: 100%;
+        }
+
+        input[type="color"] {
+            padding: 4px 6px;
+            height: 40px;
+            width: 54px;
+            cursor: pointer;
+        }
+
+        textarea {
+            min-height: 100px;
+            resize: vertical;
+        }
+
+        input::placeholder, textarea::placeholder, .muted {
+            color: var(--muted);
+        }
+
+        :focus-visible {
+            outline: 2px solid var(--accent);
+            outline-offset: 2px;
+        }
+
+        /* Stats & Entries */
+        .stats {
+            display: flex;
+            gap: 15px;
+            flex-wrap: wrap;
+        }
+
+        .stat {
+            flex: 1 1 130px;
+            background: var(--panel);
+            border-radius: 20px;
+            padding: 18px;
+        }
+
+        .stat strong {
+            display: block;
+            font-size: 26px;
+        }
+
+        .entry {
+            background: var(--panel);
+            border-radius: 20px;
+            padding: 18px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            overflow-wrap: anywhere;
+        }
+
+        .entry p, .message {
+            white-space: pre-wrap;
+            margin: 0;
+        }
+
+        /* Chat Messages & Citations */
+        .message {
+            background: var(--control);
+            border-radius: 15px;
+            padding: 14px 16px;
+            max-width: 85%;
+            align-self: flex-start;
+            overflow-wrap: anywhere;
+            line-height: 1.5;
+        }
+
+        .message.user {
+            align-self: flex-end;
+            background: var(--active);
+        }
+
+        .sources-box {
+            margin-top: 10px;
+            padding-top: 8px;
+            border-top: 1px solid var(--active);
+            font-size: 12px;
+            color: var(--muted);
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            align-items: center;
+        }
+
+        .source-link {
+            background: var(--panel);
+            color: var(--accent);
+            text-decoration: none;
+            padding: 3px 8px;
+            border-radius: 8px;
+            font-size: 12px;
+        }
+
+        .source-link:hover {
+            background: var(--active);
+            color: var(--text);
+        }
+
+        /* Custom Modal & Notice (No alert/confirm) */
+        #notice:empty {
+            display: none;
+        }
+
+        #notice {
+            padding: 10px 15px;
+            background: var(--control);
+            border-radius: 15px;
+            font-size: 14px;
+        }
+
+        .modal-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(16, 9, 28, 0.8);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            z-index: 100;
+        }
+
+        .modal-card {
+            background: var(--panel);
+            border-radius: 20px;
+            padding: 22px;
+            max-width: 400px;
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+
+        .color-field {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: var(--control);
+            padding: 6px 12px;
+            border-radius: 15px;
+            font-size: 14px;
+        }
+
+        .danger-btn {
+            background-color: #5c1a33;
+        }
+
+        .danger-btn:hover:not(:disabled) {
+            background-color: #7a2243;
+        }
+
+        @media (max-width: 650px) {
+            body { padding: 10px; gap: 10px; }
+            section { padding: 12px; }
+            #navigator { padding: 8px 12px; gap: 8px; height: 54px; }
+            #navigator button { width: auto; padding: 6px 10px; font-size: 14px; }
+            .logo h1 { font-size: 19px; }
+            .logo svg { width: 28px; height: 28px; }
+        }
+    </style>
+</head>
+
+<body>
+    <!-- Compact Top Navigation -->
+    <div id="navigator">
+        <div class="logo">
+            <!-- Attached White Eye Logo -->
+            <svg viewBox="0 0 100 100" aria-hidden="true">
+                <path d="M12 50 Q50 16 88 50 Q50 84 12 50 Z" fill="#ffffff"/>
+                <circle id="logo-pupil" cx="50" cy="50" r="16" fill="#1e1036"/>
+            </svg>
+            <h1>Oneir</h1>
+        </div>
+
+        <button id="nav-dashboard" onclick="swapPage('dashboard')">Dashboard</button>
+        <button id="nav-journal" onclick="swapPage('journal')">Journal</button>
+        <button id="nav-chat" onclick="swapPage('chat')">Chat</button>
+        <button id="nav-social" onclick="swapPage('social')">Social</button>
+        <button id="nav-settings" onclick="swapPage('settings')">Settings</button>
+    </div>
+
+    <!-- =========================================================
+         DASHBOARD SECTION
+         ========================================================= -->
+    <section id="dashboard" class="scroll">
+        <h2 id="welcome-heading">Welcome back, user!</h2>
+        <div id="stats" class="stats"></div>
+        <div class="spacer"></div>
+        <div class="toolbar">
+            <h4>Your recent dreams</h4>
+            <button onclick="swapPage('journal'); document.getElementById('dream-title').focus()">New dream</button>
+        </div>
+        <div id="recent" class="scroll panel"></div>
+    </section>
+
+    <!-- =========================================================
+         DREAM JOURNAL SECTION
+         ========================================================= -->
+    <section id="journal" class="scroll" hidden>
+        <h2>Your dream journal</h2>
+        <form id="dream-form" class="panel stack">
+            <h4 id="dream-heading">New dream</h4>
+            <input id="dream-title" placeholder="Dream title" required maxlength="120">
+            <div class="toolbar">
+                <input id="dream-date" type="date" required>
+                <select id="dream-type">
+                    <option>Non-lucid</option>
+                    <option>Lucid</option>
+                    <option>Nightmare</option>
+                </select>
+            </div>
+            <textarea id="dream-body" placeholder="What happened in your dream?" required maxlength="20000"></textarea>
+            <input id="dream-tags" placeholder="Dream signs (comma separated)">
+            <div class="toolbar">
+                <button type="submit" id="save-dream-btn">Save dream</button>
+                <button type="button" id="cancel-edit" hidden>Cancel</button>
+            </div>
+        </form>
+        <div class="toolbar">
+            <input id="search" placeholder="Search dreams">
+            <select id="filter">
+                <option>All</option>
+                <option>Non-lucid</option>
+                <option>Lucid</option>
+                <option>Nightmare</option>
+            </select>
+        </div>
+        <div id="dream-list" class="stack"></div>
+    </section>
+
+    <!-- =========================================================
+         ONEIR AI CHATBOT SECTION
+         ========================================================= -->
+    <section id="chat" class="scroll" hidden>
+        <div class="toolbar">
+            <h2>Hi! I'm Oneir!</h2>
+            <button id="clear-chat">Clear chat</button>
+        </div>
+        <p class="muted" id="chat-status">Your lucid dreaming assistant!</p>
+        <div id="messages" class="panel scroll stack"></div>
+        <form id="chat-form" class="toolbar">
+            <input id="chat-input" placeholder="Ask Oneir about dreams..." required maxlength="2000">
+            <button id="send">Send</button>
+        </form>
+    </section>
+
+    <!-- =========================================================
+         SHARED COMMUNITY FORUM SECTION
+         ========================================================= -->
+    <section id="social" class="scroll" hidden>
+        <h2>Community</h2>
+        <p class="muted">Share lucid dreaming experiences, techniques, and discussions across the network.</p>
+        <form id="post-form" class="panel stack">
+            <input id="post-title" placeholder="Post title" required maxlength="120">
+            <select id="post-category">
+                <option>Experience</option>
+                <option>Question</option>
+                <option>Discussion</option>
+                <option>Research</option>
+            </select>
+            <textarea id="post-body" placeholder="Share an experience (avoid personal information)" required maxlength="5000"></textarea>
+            <button id="publish-post-btn">Share post</button>
+        </form>
+        <select id="post-filter">
+            <option>All</option>
+            <option>Experience</option>
+            <option>Question</option>
+            <option>Discussion</option>
+            <option>Research</option>
+        </select>
+        <div id="posts" class="stack"></div>
+    </section>
+
+    <!-- =========================================================
+         SETTINGS SECTION
+         ========================================================= -->
+    <section id="settings" class="scroll" hidden>
+        <h2>Settings</h2>
+
+        <!-- Profile Settings -->
+        <form id="profile-form" class="panel stack">
+            <h4>Profile</h4>
+            <p class="muted">Set your name so Oneir can greet you and address you in chat.</p>
+            <div class="toolbar">
+                <input id="setting-username" placeholder="Your name (default: user)" maxlength="40">
+                <button type="submit" id="save-profile-btn">Save name</button>
+            </div>
+        </form>
+
+        <!-- Theme Customization -->
+        <div class="panel stack">
+            <h4>UI Theme</h4>
+            <p class="muted">Choose a preset atmosphere or customize your own colors.</p>
+            <div class="toolbar">
+                <button type="button" onclick="applyPresetTheme('oneir')">Oneir Violet</button>
+                <button type="button" onclick="applyPresetTheme('astral')">Astral Midnight</button>
+                <button type="button" onclick="applyPresetTheme('aurora')">Aurora Borealis</button>
+                <button type="button" onclick="applyPresetTheme('ember')">Twilight Ember</button>
+                <button type="button" onclick="applyPresetTheme('obsidian')">Obsidian Mono</button>
+            </div>
+            <div class="toolbar">
+                <label class="color-field">
+                    <span>Background</span>
+                    <input type="color" id="theme-bg" value="#10091c">
+                </label>
+                <label class="color-field">
+                    <span>Panels</span>
+                    <input type="color" id="theme-panel" value="#1e1036">
+                </label>
+                <label class="color-field">
+                    <span>Buttons</span>
+                    <input type="color" id="theme-control" value="#28144a">
+                </label>
+                <label class="color-field">
+                    <span>Accent</span>
+                    <input type="color" id="theme-accent" value="#b89aff">
+                </label>
+                <button type="button" id="save-theme-btn">Save theme</button>
+            </div>
+        </div>
+
+        <!-- Data Management -->
+        <div class="panel stack">
+            <h4>Data Management</h4>
+            <p class="muted">Export your dream journal or clear saved data.</p>
+            <div class="toolbar">
+                <button type="button" id="export-data-btn">Export dreams</button>
+                <button type="button" id="clear-dreams-btn" class="danger-btn">Clear dreams</button>
+                <button type="button" id="clear-all-btn" class="danger-btn">Reset all data</button>
+            </div>
+        </div>
+    </section>
+
+    <!-- Status Notice -->
+    <div id="notice" role="status" aria-live="polite"></div>
+
+    <!-- Custom Confirmation Modal (No browser confirm()) -->
+    <div id="confirm-modal" class="modal-backdrop" hidden>
+        <div class="modal-card">
+            <h4 id="confirm-title">Confirm</h4>
+            <p id="confirm-message" class="muted">Are you sure?</p>
+            <div class="toolbar" style="justify-content: flex-end;">
+                <button type="button" id="confirm-cancel">Cancel</button>
+                <button type="button" id="confirm-ok">Confirm</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================================================
+         APPLICATION LOGIC
+         ========================================================= -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, deleteDoc, updateDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // ---------------------------------------------------------
+        // 1. CORE DOM & MODAL UTILITIES
+        // ---------------------------------------------------------
+        const $ = id => document.getElementById(id);
+        const uid = () => globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2);
+        const today = () => {
+            const d = new Date();
+            return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+        };
+
+        function el(tag, text, cls) {
+            const e = document.createElement(tag);
+            if (text != null) e.textContent = text;
+            if (cls) e.className = cls;
+            return e;
+        }
+
+        function button(text, fn) {
+            const b = el('button', text);
+            b.type = 'button';
+            b.addEventListener('click', fn);
+            return b;
+        }
+
+        let noticeTimer = null;
+        function showNotice(msg) {
+            const box = $('notice');
+            if (!box) return;
+            box.textContent = msg;
+            clearTimeout(noticeTimer);
+            noticeTimer = setTimeout(() => {
+                box.textContent = '';
+            }, 3500);
+        }
+
+        function askConfirm(title, message, okLabel = 'Delete') {
+            return new Promise((resolve) => {
+                const modal = $('confirm-modal');
+                $('confirm-title').textContent = title;
+                $('confirm-message').textContent = message;
+                $('confirm-ok').textContent = okLabel;
+                modal.hidden = false;
+
+                const cleanup = (result) => {
+                    modal.hidden = true;
+                    $('confirm-ok').onclick = null;
+                    $('confirm-cancel').onclick = null;
+                    resolve(result);
+                };
+
+                $('confirm-ok').onclick = () => cleanup(true);
+                $('confirm-cancel').onclick = () => cleanup(false);
+            });
+        }
+
+        // ---------------------------------------------------------
+        // 2. APPLICATION STATE & THEME PRESETS
+        // ---------------------------------------------------------
+        const THEME_PRESETS = {
+            oneir:    { bg: '#10091c', panel: '#1e1036', control: '#28144a', hover: '#351b61', active: '#402460', accent: '#b89aff' },
+            astral:   { bg: '#070f1d', panel: '#0f1f38', control: '#172e52', hover: '#203f70', active: '#2a508c', accent: '#7cc4ff' },
+            aurora:   { bg: '#061714', panel: '#0d2b26', control: '#144038', hover: '#1c574d', active: '#246e61', accent: '#6ee7b7' },
+            ember:    { bg: '#1a0b12', panel: '#2e1320', control: '#421c2e', hover: '#59263e', active: '#70304e', accent: '#f9a8d4' },
+            obsidian: { bg: '#0d0d0f', panel: '#18181c', control: '#242429', hover: '#313138', active: '#3e3e47', accent: '#d4d4d8' }
+        };
+
+        let userSettings = {
+            username: 'user',
+            theme: { ...THEME_PRESETS.oneir }
+        };
+
+        let dreams = [];
+        let posts = [];
+        let messages = [];
+        let editing = null;
+        let busy = false;
+
+        let app = null;
+        let db = null;
+        let auth = null;
+        let currentUser = null;
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'oneir-lucid-app';
+
+        function shiftHex(hex, amount) {
+            const clean = hex.replace('#', '');
+            if (clean.length !== 6) return hex;
+            const num = parseInt(clean, 16);
+            const r = Math.min(255, Math.max(0, (num >> 16) + amount));
+            const g = Math.min(255, Math.max(0, ((num >> 8) & 0x00FF) + amount));
+            const b = Math.min(255, Math.max(0, (num & 0x0000FF) + amount));
+            return '#' + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1);
+        }
+
+        function applyThemeColors(t) {
+            const theme = { ...THEME_PRESETS.oneir, ...t };
+            if (!t.hover) theme.hover = shiftHex(theme.control, 18);
+            if (!t.active) theme.active = shiftHex(theme.control, 32);
+
+            const root = document.documentElement.style;
+            root.setProperty('--bg', theme.bg);
+            root.setProperty('--panel', theme.panel);
+            root.setProperty('--control', theme.control);
+            root.setProperty('--hover', theme.hover);
+            root.setProperty('--active', theme.active);
+            root.setProperty('--accent', theme.accent);
+
+            const pupil = $('logo-pupil');
+            if (pupil) pupil.setAttribute('fill', theme.panel);
+
+            if ($('theme-bg')) $('theme-bg').value = theme.bg;
+            if ($('theme-panel')) $('theme-panel').value = theme.panel;
+            if ($('theme-control')) $('theme-control').value = theme.control;
+            if ($('theme-accent')) $('theme-accent').value = theme.accent;
+        }
+
+        function applyUserSettings(settings) {
+            userSettings = {
+                username: settings?.username?.trim() || 'user',
+                theme: { ...THEME_PRESETS.oneir, ...(settings?.theme || {}) }
+            };
+            $('welcome-heading').textContent = `Welcome back, ${userSettings.username}!`;
+            if ($('setting-username')) {
+                $('setting-username').value = userSettings.username === 'user' ? '' : userSettings.username;
+            }
+            applyThemeColors(userSettings.theme);
+        }
+
+        async function persistSettings() {
+            if (db && currentUser) {
+                await setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'settings', 'preferences'), userSettings);
+            }
+        }
+
+        // ---------------------------------------------------------
+        // 3. FIREBASE INITIALIZATION & REAL-TIME SYNC
+        // ---------------------------------------------------------
+        async function initCloudSync() {
+            try {
+                if (typeof __firebase_config === 'undefined') {
+                    throw new Error('No cloud config');
+                }
+                const firebaseConfig = JSON.parse(__firebase_config);
+                app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+
+                onAuthStateChanged(auth, (user) => {
+                    if (!user) return;
+                    currentUser = user;
+                    attachListeners(user.uid);
+                });
+            } catch {
+                renderAll();
+            }
+        }
+
+        function attachListeners(userId) {
+            if (!db || !currentUser) return;
+
+            // Private User Settings
+            const settingsDoc = doc(db, 'artifacts', appId, 'users', userId, 'settings', 'preferences');
+            onSnapshot(settingsDoc, (snap) => {
+                if (snap.exists()) {
+                    applyUserSettings(snap.data());
+                }
+            }, () => {});
+
+            // Private User Dream Journal
+            const dreamsCol = collection(db, 'artifacts', appId, 'users', userId, 'dreams');
+            onSnapshot(dreamsCol, (snapshot) => {
+                dreams = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+                renderDreams();
+                renderDashboard();
+            }, () => {});
+
+            // Private User Chat Messages
+            const chatCol = collection(db, 'artifacts', appId, 'users', userId, 'chatMessages');
+            onSnapshot(chatCol, (snapshot) => {
+                const loaded = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+                loaded.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+                messages = loaded;
+                renderChat();
+            }, () => {});
+
+            // Shared Public Forum Posts
+            const forumCol = collection(db, 'artifacts', appId, 'public', 'data', 'forumPosts');
+            onSnapshot(forumCol, (snapshot) => {
+                const loadedPosts = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+                loadedPosts.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+                posts = loadedPosts;
+                renderPosts();
+            }, () => {});
+        }
+
+        // ---------------------------------------------------------
+        // 4. NAVIGATION
+        // ---------------------------------------------------------
+        window.swapPage = function(pagename) {
+            const page = $(pagename);
+            if (!page || page.tagName !== 'SECTION') return;
+
+            document.querySelectorAll('body > section').forEach(s => {
+                s.hidden = s !== page;
+                s.classList.remove('page-enter');
+            });
+
+            // Trigger reflow to restart the fade + lower animation
+            void page.offsetWidth;
+            page.classList.add('page-enter');
+
+            document.querySelectorAll('#navigator button').forEach(b => {
+                if (b.id === `nav-${pagename}`) {
+                    b.setAttribute('aria-current', 'page');
+                } else {
+                    b.removeAttribute('aria-current');
+                }
+            });
+
+            if (pagename === 'dashboard') renderDashboard();
+            if (pagename === 'chat') renderChat();
+            if (pagename === 'social') renderPosts();
+        };
+
+        // ---------------------------------------------------------
+        // 5. DASHBOARD & DREAM JOURNAL LOGIC
+        // ---------------------------------------------------------
+        function sortedDreams() {
+            return [...dreams].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+        }
+
+        function dreamCard(d, actions) {
+            const c = el('article', null, 'entry');
+            c.append(
+                el('strong', d.title),
+                el('small', `${d.date} · ${d.type}`, 'muted'),
+                el('p', d.body)
+            );
+            if (d.tags) c.append(el('small', d.tags, 'muted'));
+
+            if (actions) {
+                const bar = el('div', null, 'toolbar');
+                bar.append(
+                    button('Edit', () => {
+                        editing = d.id;
+                        $('dream-heading').textContent = 'Edit dream';
+                        $('dream-title').value = d.title;
+                        $('dream-date').value = d.date;
+                        $('dream-type').value = d.type;
+                        $('dream-body').value = d.body;
+                        $('dream-tags').value = d.tags || '';
+                        $('cancel-edit').hidden = false;
+                        $('dream-title').focus();
+                    }),
+                    button('Delete', async () => {
+                        if (!(await askConfirm('Delete dream', 'Delete this dream from your journal?'))) return;
+                        if (db && currentUser) {
+                            await deleteDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'dreams', d.id));
+                        } else {
+                            dreams = dreams.filter(x => x.id !== d.id);
+                            renderDreams();
+                            renderDashboard();
+                        }
+                        if (editing === d.id) resetDream();
+                    })
+                );
+                c.append(bar);
+            }
+            return c;
+        }
+
+        function renderDashboard() {
+            const stats = $('stats');
+            stats.replaceChildren();
+            for (const [label, n] of [
+                ['Dreams recorded', dreams.length],
+                ['Lucid dreams', dreams.filter(d => d.type === 'Lucid').length],
+                ['Nightmares', dreams.filter(d => d.type === 'Nightmare').length]
+            ]) {
+                const c = el('div', null, 'stat');
+                c.append(el('strong', String(n)), el('span', label));
+                stats.append(c);
+            }
+
+            const recent = $('recent');
+            recent.replaceChildren();
+            recent.classList.add('stack');
+            const list = sortedDreams().slice(0, 5);
+            if (!list.length) {
+                recent.append(el('p', 'No dreams recorded yet.', 'muted'));
+            } else {
+                list.forEach(d => recent.append(dreamCard(d, false)));
+            }
+        }
+
+        function renderDreams() {
+            const q = $('search').value.toLowerCase();
+            const f = $('filter').value;
+            const list = $('dream-list');
+            list.replaceChildren();
+
+            const matches = sortedDreams().filter(d =>
+                (f === 'All' || d.type === f) &&
+                [d.title, d.body, d.tags].join(' ').toLowerCase().includes(q)
+            );
+
+            if (!matches.length) list.append(el('p', 'No matching dreams.', 'muted'));
+            matches.forEach(d => list.append(dreamCard(d, true)));
+        }
+
+        function resetDream() {
+            editing = null;
+            $('dream-form').reset();
+            $('dream-date').value = today();
+            $('dream-heading').textContent = 'New dream';
+            $('cancel-edit').hidden = true;
+        }
+
+        $('dream-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const dreamId = editing || uid();
+            const d = {
+                title: $('dream-title').value.trim(),
+                date: $('dream-date').value,
+                type: $('dream-type').value,
+                body: $('dream-body').value.trim(),
+                tags: $('dream-tags').value.trim()
+            };
+            if (!d.title || !d.body) return;
+
+            $('save-dream-btn').disabled = true;
+            try {
+                if (db && currentUser) {
+                    await setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'dreams', dreamId), d);
+                } else {
+                    const full = { id: dreamId, ...d };
+                    dreams = editing ? dreams.map(x => x.id === editing ? full : x) : [full, ...dreams];
+                    renderDreams();
+                    renderDashboard();
+                }
+                resetDream();
+                showNotice('Dream saved.');
+            } catch {
+                showNotice('Could not save dream.');
+            } finally {
+                $('save-dream-btn').disabled = false;
+            }
+        });
+
+        $('cancel-edit').onclick = resetDream;
+        $('search').oninput = renderDreams;
+        $('filter').onchange = renderDreams;
+
+        // ---------------------------------------------------------
+        // 6. ONEIR AI CHATBOT (GEMINI + WEB SEARCH + JOURNAL)
+        // ---------------------------------------------------------
+        function renderChat() {
+            const box = $('messages');
+            box.replaceChildren();
+
+            if (!messages.length) {
+                box.append(el('div', 'Ask me about dream recall, lucid dreaming, your dream journal, or sleep research.', 'message'));
+            }
+
+            messages.forEach(m => {
+                const msgDiv = el('div', m.content, 'message ' + (m.role === 'user' ? 'user' : ''));
+                if (m.sources && Array.isArray(m.sources) && m.sources.length > 0) {
+                    const srcBox = el('div', null, 'sources-box');
+                    srcBox.append(el('span', 'Sources:'));
+                    m.sources.slice(0, 4).forEach(src => {
+                        const a = document.createElement('a');
+                        a.href = src.uri;
+                        a.target = '_blank';
+                        a.rel = 'noopener noreferrer';
+                        a.className = 'source-link';
+                        a.textContent = src.title || 'Link';
+                        srcBox.append(a);
+                    });
+                    msgDiv.append(srcBox);
+                }
+                box.append(msgDiv);
+            });
+
+            box.scrollTop = box.scrollHeight;
+        }
+
+        function buildJournalContext() {
+            if (!dreams.length) {
+                return "User's Dream Journal is currently empty (0 entries).";
+            }
+            const entries = sortedDreams().slice(0, 15).map((d, i) =>
+                `${i + 1}. [${d.date}] (${d.type}) "${d.title}" — Dream signs: ${d.tags || 'none'} | Story: ${d.body}`
+            ).join('\n');
+            return `USER'S DREAM JOURNAL (${dreams.length} total dreams):\n${entries}`;
+        }
+
+        async function saveChatMessage(msg) {
+            if (db && currentUser) {
+                await setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'chatMessages', msg.id), msg);
+            } else {
+                messages.push(msg);
+                renderChat();
+            }
+        }
+
+        async function callOneirAI(userQuery) {
+            const apiKey = "";
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+            const nameInstruction = userSettings.username && userSettings.username !== 'user'
+                ? `The user's name is "${userSettings.username}". Address them naturally by name when appropriate.`
+                : `The user has not set a custom name yet.`;
+
+            const systemPrompt = `You are Oneir, an AI assistant specialized in lucid dreaming, dream sign pattern detection, dream recall, and sleep science.
+${nameInstruction}
+You have direct access to the user's Dream Journal below so you can read and analyze their dreams whenever they ask. You also have Google Search grounding enabled to look up scientific research and lucid dreaming methods (MILD, WILD, SSILD, WBTB, reality checks).
+Keep your answers clear, helpful, insightful, and friendly.
+
+${buildJournalContext()}`;
+
+            // Build clean alternating user/model conversation history
+            const recent = messages
+                .slice(-10)
+                .filter(m => m.content && !m.content.startsWith('Could not reach Oneir'));
+
+            const history = [];
+            for (const m of recent) {
+                const role = m.role === 'user' ? 'user' : 'model';
+                if (history.length > 0 && history[history.length - 1].role === role) {
+                    history[history.length - 1].parts[0].text += '\n' + m.content;
+                } else {
+                    history.push({ role, parts: [{ text: m.content }] });
+                }
+            }
+
+            // Ensure the current userQuery is always included at the end of contents
+            if (history.length === 0) {
+                history.push({ role: 'user', parts: [{ text: userQuery }] });
+            } else if (history[history.length - 1].role !== 'user') {
+                history.push({ role: 'user', parts: [{ text: userQuery }] });
+            } else if (!history[history.length - 1].parts[0].text.includes(userQuery)) {
+                history[history.length - 1].parts[0].text += '\n' + userQuery;
+            }
+
+            // Try with Google Search grounding first, fallback to standard generation if needed
+            const attemptRequest = async (useSearch) => {
+                const payload = {
+                    contents: history,
+                    systemInstruction: {
+                        parts: [{ text: systemPrompt }]
+                    }
+                };
+                if (useSearch) {
+                    payload.tools = [{ "google_search": {} }];
+                }
+
+                const delays = [1000, 2000, 4000];
+                let lastErr = null;
+
+                for (let i = 0; i <= delays.length; i++) {
+                    try {
+                        const response = await fetch(apiUrl, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(payload)
+                        });
+
+                        if (!response.ok) {
+                            throw new Error(`HTTP ${response.status}`);
+                        }
+
+                        const result = await response.json();
+                        const candidate = result.candidates?.[0];
+                        const parts = candidate?.content?.parts || [];
+                        const text = parts.map(p => p.text || '').join('').trim();
+
+                        if (!text) {
+                            throw new Error('Empty response');
+                        }
+
+                        let sources = [];
+                        const attributions = candidate?.groundingMetadata?.groundingAttributions;
+                        if (Array.isArray(attributions)) {
+                            sources = attributions
+                                .map(a => ({ uri: a.web?.uri, title: a.web?.title }))
+                                .filter(s => s.uri && s.title);
+                        }
+
+                        return { text, sources };
+                    } catch (err) {
+                        lastErr = err;
+                        if (i < delays.length) {
+                            await new Promise(r => setTimeout(r, delays[i]));
+                        }
+                    }
+                }
+                throw lastErr;
+            };
+
+            try {
+                return await attemptRequest(true);
+            } catch {
+                return await attemptRequest(false);
+            }
+        }
+
+        $('chat-form').onsubmit = async (e) => {
+            e.preventDefault();
+            if (busy) return;
+            const q = $('chat-input').value.trim();
+            if (!q) return;
+
+            $('chat-input').value = '';
+            busy = true;
+            $('send').disabled = true;
+            $('chat-status').textContent = 'Oneir is thinking...';
+
+            await saveChatMessage({
+                id: uid(),
+                role: 'user',
+                content: q,
+                timestamp: Date.now()
+            });
+
+            try {
+                const { text, sources } = await callOneirAI(q);
+                await saveChatMessage({
+                    id: uid(),
+                    role: 'assistant',
+                    content: text,
+                    sources,
+                    timestamp: Date.now() + 1
+                });
+            } catch (err) {
+                await saveChatMessage({
+                    id: uid(),
+                    role: 'assistant',
+                    content: `Could not reach Oneir right now (${err?.message || 'Network error'}). Please try again.`,
+                    timestamp: Date.now() + 1
+                });
+            } finally {
+                busy = false;
+                $('send').disabled = false;
+                $('chat-status').textContent = 'Your lucid dreaming assistant!';
+                renderChat();
+            }
+        };
+
+        $('clear-chat').onclick = async () => {
+            if (busy) return;
+            if (!(await askConfirm('Clear chat', 'Clear chat history?', 'Clear'))) return;
+            if (db && currentUser) {
+                const copy = [...messages];
+                for (const m of copy) {
+                    await deleteDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'chatMessages', m.id));
+                }
+            } else {
+                messages = [];
+                renderChat();
+            }
+        };
+
+        // ---------------------------------------------------------
+        // 7. SHARED COMMUNITY FORUM LOGIC
+        // ---------------------------------------------------------
+        function renderPosts() {
+            const list = $('posts');
+            const f = $('post-filter').value;
+            list.replaceChildren();
+
+            const visible = posts.filter(p => f === 'All' || p.category === f);
+            if (!visible.length) {
+                list.append(el('p', 'No community posts yet.', 'muted'));
+                return;
+            }
+
+            const myUid = currentUser?.uid || 'local-user';
+
+            visible.forEach(p => {
+                const c = el('article', null, 'entry');
+                c.append(
+                    el('small', `${p.category} · Shared post`, 'muted'),
+                    el('strong', p.title),
+                    el('p', p.body)
+                );
+
+                const likes = Array.isArray(p.likes) ? p.likes : [];
+                const hasLiked = likes.includes(myUid);
+
+                const bar = el('div', null, 'toolbar');
+                bar.append(
+                    button(`${hasLiked ? 'Unlike' : 'Like'} · ${likes.length}`, async () => {
+                        const updated = hasLiked ? likes.filter(id => id !== myUid) : [...likes, myUid];
+                        if (db && currentUser) {
+                            await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'forumPosts', p.id), { likes: updated });
+                        } else {
+                            p.likes = updated;
+                            renderPosts();
+                        }
+                    })
+                );
+
+                if (p.authorId === myUid) {
+                    bar.append(button('Delete', async () => {
+                        if (!(await askConfirm('Delete post', 'Delete this post from the forum?'))) return;
+                        if (db && currentUser) {
+                            await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'forumPosts', p.id));
+                        } else {
+                            posts = posts.filter(x => x.id !== p.id);
+                            renderPosts();
+                        }
+                    }));
+                }
+
+                c.append(bar);
+
+                const comments = Array.isArray(p.comments) ? p.comments : [];
+                comments.forEach(t => c.append(el('p', t, 'message')));
+
+                const form = el('form', null, 'toolbar');
+                const input = el('input');
+                input.placeholder = 'Write a comment';
+                input.required = true;
+                input.maxLength = 1000;
+                const submit = el('button', 'Comment');
+                form.append(input, submit);
+
+                form.onsubmit = async (e) => {
+                    e.preventDefault();
+                    const t = input.value.trim();
+                    if (!t) return;
+                    const updatedComments = [...comments, t];
+                    input.value = '';
+                    if (db && currentUser) {
+                        await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'forumPosts', p.id), { comments: updatedComments });
+                    } else {
+                        p.comments = updatedComments;
+                        renderPosts();
+                    }
+                };
+
+                c.append(form);
+                list.append(c);
+            });
+        }
+
+        $('post-form').onsubmit = async (e) => {
+            e.preventDefault();
+            const title = $('post-title').value.trim();
+            const body = $('post-body').value.trim();
+            const category = $('post-category').value;
+            if (!title || !body) return;
+
+            $('publish-post-btn').disabled = true;
+            const postId = uid();
+            const myUid = currentUser?.uid || 'local-user';
+            const newPost = {
+                authorId: myUid,
+                title,
+                body,
+                category,
+                createdAt: Date.now(),
+                likes: [],
+                comments: []
+            };
+
+            try {
+                if (db && currentUser) {
+                    await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'forumPosts', postId), newPost);
+                } else {
+                    posts.unshift({ id: postId, ...newPost });
+                    renderPosts();
+                }
+                e.target.reset();
+                $('post-filter').value = 'All';
+                showNotice('Post shared.');
+            } catch {
+                showNotice('Could not share post.');
+            } finally {
+                $('publish-post-btn').disabled = false;
+            }
+        };
+
+        $('post-filter').onchange = renderPosts;
+
+        // ---------------------------------------------------------
+        // 8. SETTINGS LOGIC
+        // ---------------------------------------------------------
+        $('profile-form').onsubmit = async (e) => {
+            e.preventDefault();
+            const rawName = $('setting-username').value.trim();
+            userSettings.username = rawName || 'user';
+            applyUserSettings(userSettings);
+            $('save-profile-btn').disabled = true;
+            try {
+                await persistSettings();
+                showNotice(`Name updated to ${userSettings.username}.`);
+            } catch {
+                showNotice('Could not save profile.');
+            } finally {
+                $('save-profile-btn').disabled = false;
+            }
+        };
+
+        window.applyPresetTheme = async function(presetKey) {
+            const preset = THEME_PRESETS[presetKey];
+            if (!preset) return;
+            userSettings.theme = { ...preset };
+            applyThemeColors(userSettings.theme);
+            try {
+                await persistSettings();
+                showNotice('Theme updated.');
+            } catch {
+                showNotice('Theme applied.');
+            }
+        };
+
+        ['theme-bg', 'theme-panel', 'theme-control', 'theme-accent'].forEach(id => {
+            $(id).addEventListener('input', () => {
+                applyThemeColors({
+                    bg: $('theme-bg').value,
+                    panel: $('theme-panel').value,
+                    control: $('theme-control').value,
+                    accent: $('theme-accent').value
+                });
+            });
+        });
+
+        $('save-theme-btn').onclick = async () => {
+            userSettings.theme = {
+                bg: $('theme-bg').value,
+                panel: $('theme-panel').value,
+                control: $('theme-control').value,
+                hover: shiftHex($('theme-control').value, 18),
+                active: shiftHex($('theme-control').value, 32),
+                accent: $('theme-accent').value
+            };
+            applyThemeColors(userSettings.theme);
+            $('save-theme-btn').disabled = true;
+            try {
+                await persistSettings();
+                showNotice('Custom theme saved.');
+            } catch {
+                showNotice('Custom theme applied.');
+            } finally {
+                $('save-theme-btn').disabled = false;
+            }
+        };
+
+        $('export-data-btn').onclick = () => {
+            const dataStr = JSON.stringify({ username: userSettings.username, dreams }, null, 2);
+            const blob = new Blob([dataStr], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `oneir-journal-${today()}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showNotice('Dream journal exported.');
+        };
+
+        $('clear-dreams-btn').onclick = async () => {
+            if (!(await askConfirm('Clear dreams', 'Permanently delete all dreams from your journal?', 'Clear all'))) return;
+            if (db && currentUser) {
+                const copy = [...dreams];
+                for (const d of copy) {
+                    await deleteDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'dreams', d.id));
+                }
+            } else {
+                dreams = [];
+                renderDreams();
+                renderDashboard();
+            }
+            resetDream();
+            showNotice('All dreams cleared.');
+        };
+
+        $('clear-all-btn').onclick = async () => {
+            if (!(await askConfirm('Reset all data', 'Delete all dreams, chat history, and reset your settings to default?', 'Reset everything'))) return;
+            if (db && currentUser) {
+                for (const d of [...dreams]) {
+                    await deleteDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'dreams', d.id));
+                }
+                for (const m of [...messages]) {
+                    await deleteDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'chatMessages', m.id));
+                }
+            }
+            dreams = [];
+            messages = [];
+            applyUserSettings({ username: 'user', theme: { ...THEME_PRESETS.oneir } });
+            await persistSettings();
+            resetDream();
+            renderAll();
+            showNotice('All data reset.');
+        };
+
+        // ---------------------------------------------------------
+        // 9. BOOTSTRAP
+        // ---------------------------------------------------------
+        function renderAll() {
+            renderDashboard();
+            renderDreams();
+            renderChat();
+            renderPosts();
+        }
+
+        applyUserSettings(userSettings);
+        resetDream();
+        renderAll();
+        swapPage('dashboard');
+        initCloudSync();
+    </script>
+</body>
+</html>
