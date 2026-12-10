@@ -428,6 +428,35 @@
             color: var(--text);
         }
 
+        /* Live Neural Processing Bubble */
+        .thinking-message {
+            background: var(--control);
+            border-radius: 15px;
+            padding: 12px 16px;
+            max-width: 85%;
+            align-self: flex-start;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            color: var(--muted);
+            font-size: 14px;
+            border: 1px solid var(--active);
+        }
+
+        .pulse-dot {
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            background-color: var(--accent);
+            flex-shrink: 0;
+            animation: neuralPulse 1.1s infinite ease-in-out;
+        }
+
+        @keyframes neuralPulse {
+            0%, 100% { transform: scale(0.85); opacity: 0.45; }
+            50% { transform: scale(1.25); opacity: 1; }
+        }
+
         /* Custom Modal & Notice (No alert/confirm) */
         #notice:empty {
             display: none;
@@ -579,8 +608,11 @@
          SHARED COMMUNITY FORUM SECTION
          ========================================================= -->
     <section id="social" class="scroll" hidden>
-        <h2>Community</h2>
-        <p class="muted">Share lucid dreaming experiences, techniques, and discussions across the network.</p>
+        <div class="toolbar">
+            <h2>Community</h2>
+            <span id="wifi-sync-status" class="muted" style="font-size: 13px;">Connecting to network...</span>
+        </div>
+        <p class="muted">Share lucid dreaming experiences, techniques, and discussions stored live on the network.</p>
         <form id="post-form" class="panel stack">
             <input id="post-title" placeholder="Post title" required maxlength="120">
             <select id="post-category">
@@ -683,10 +715,10 @@
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
         import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-        import { getFirestore, doc, setDoc, deleteDoc, updateDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { getFirestore, doc, addDoc, setDoc, deleteDoc, updateDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
         // ---------------------------------------------------------
-        // 1. CORE DOM & MODAL UTILITIES
+        // 1. CORE DOM & UTILITY HELPERS
         // ---------------------------------------------------------
         const $ = id => document.getElementById(id);
         const uid = () => globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2);
@@ -710,126 +742,155 @@
         }
 
         let noticeTimer = null;
-        function showNotice(msg) {
+        function showNotice(text) {
             const box = $('notice');
             if (!box) return;
-            box.textContent = msg;
+            box.textContent = text;
             clearTimeout(noticeTimer);
             noticeTimer = setTimeout(() => {
-                box.textContent = '';
+                if (box.textContent === text) box.textContent = '';
             }, 3500);
         }
 
-        function askConfirm(title, message, okLabel = 'Delete') {
-            return new Promise((resolve) => {
+        function askConfirm(title, message, okLabel = 'Confirm') {
+            return new Promise(resolve => {
                 const modal = $('confirm-modal');
                 $('confirm-title').textContent = title;
                 $('confirm-message').textContent = message;
-                $('confirm-ok').textContent = okLabel;
+                const okBtn = $('confirm-ok');
+                const cancelBtn = $('confirm-cancel');
+                okBtn.textContent = okLabel;
                 modal.hidden = false;
 
                 const cleanup = (result) => {
                     modal.hidden = true;
-                    $('confirm-ok').onclick = null;
-                    $('confirm-cancel').onclick = null;
+                    okBtn.onclick = null;
+                    cancelBtn.onclick = null;
                     resolve(result);
                 };
 
-                $('confirm-ok').onclick = () => cleanup(true);
-                $('confirm-cancel').onclick = () => cleanup(false);
+                okBtn.onclick = () => cleanup(true);
+                cancelBtn.onclick = () => cleanup(false);
             });
         }
 
         // ---------------------------------------------------------
-        // 2. APPLICATION STATE & THEME PRESETS
+        // 2. STATE & THEME DEFINITIONS
         // ---------------------------------------------------------
         const THEME_PRESETS = {
-            oneir:    { bg: '#10091c', panel: '#1e1036', control: '#28144a', hover: '#351b61', active: '#402460', accent: '#b89aff' },
-            astral:   { bg: '#070f1d', panel: '#0f1f38', control: '#172e52', hover: '#203f70', active: '#2a508c', accent: '#7cc4ff' },
-            aurora:   { bg: '#061714', panel: '#0d2b26', control: '#144038', hover: '#1c574d', active: '#246e61', accent: '#6ee7b7' },
-            ember:    { bg: '#1a0b12', panel: '#2e1320', control: '#421c2e', hover: '#59263e', active: '#70304e', accent: '#f9a8d4' },
-            obsidian: { bg: '#0d0d0f', panel: '#18181c', control: '#242429', hover: '#313138', active: '#3e3e47', accent: '#d4d4d8' }
+            oneir: { bg: '#10091c', panel: '#1e1036', control: '#28144a', hover: '#351b61', active: '#402460', accent: '#b89aff' },
+            astral: { bg: '#070b19', panel: '#0f1730', control: '#18244a', hover: '#213263', active: '#2a3f7d', accent: '#7aa8ff' },
+            aurora: { bg: '#071412', panel: '#0e2623', control: '#153834', hover: '#1d4d47', active: '#26615a', accent: '#6ef2d6' },
+            ember: { bg: '#1a0b12', panel: '#2e1320', control: '#421c2e', hover: '#57253d', active: '#6e2f4d', accent: '#ff94b8' },
+            obsidian: { bg: '#0d0d0f', panel: '#18181c', control: '#242429', hover: '#303036', active: '#3d3d45', accent: '#d4d4d8' }
         };
-
-        let userSettings = {
-            username: 'user',
-            theme: { ...THEME_PRESETS.oneir }
-        };
-
-        let dreams = [];
-        let posts = [];
-        let messages = [];
-        let editing = null;
-        let busy = false;
-
-        let app = null;
-        let db = null;
-        let auth = null;
-        let currentUser = null;
-        const appId = typeof __app_id !== 'undefined' ? __app_id : 'oneir-lucid-app';
 
         function shiftHex(hex, amount) {
-            const clean = hex.replace('#', '');
+            const clean = (hex || '#28144a').replace('#', '');
             if (clean.length !== 6) return hex;
             const num = parseInt(clean, 16);
-            const r = Math.min(255, Math.max(0, (num >> 16) + amount));
-            const g = Math.min(255, Math.max(0, ((num >> 8) & 0x00FF) + amount));
-            const b = Math.min(255, Math.max(0, (num & 0x0000FF) + amount));
-            return '#' + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1);
+            const r = Math.min(255, Math.max(0, ((num >> 16) & 0xff) + amount));
+            const g = Math.min(255, Math.max(0, ((num >> 8) & 0xff) + amount));
+            const b = Math.min(255, Math.max(0, (num & 0xff) + amount));
+            return '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join('');
         }
 
-        function applyThemeColors(t) {
-            const theme = { ...THEME_PRESETS.oneir, ...t };
-            if (!t.hover) theme.hover = shiftHex(theme.control, 18);
-            if (!t.active) theme.active = shiftHex(theme.control, 32);
+        function loadLocal(key, fallback) {
+            try {
+                const raw = localStorage.getItem('oneir.' + key);
+                return raw ? JSON.parse(raw) : fallback;
+            } catch {
+                return fallback;
+            }
+        }
 
+        function saveLocal(key, val) {
+            try {
+                localStorage.setItem('oneir.' + key, JSON.stringify(val));
+            } catch {
+                // Ignore storage quota errors
+            }
+        }
+
+        let dreams = loadLocal('dreams', []);
+        let posts = [];
+        let messages = loadLocal('messages', []);
+        let userSettings = loadLocal('settings', {
+            username: 'user',
+            theme: { ...THEME_PRESETS.oneir }
+        });
+
+        let editing = null;
+        let busy = false;
+        let db = null;
+        let currentUser = null;
+        let networkReady = false;
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'oneir-app';
+
+        function applyThemeColors(t) {
+            if (!t) return;
             const root = document.documentElement.style;
-            root.setProperty('--bg', theme.bg);
-            root.setProperty('--panel', theme.panel);
-            root.setProperty('--control', theme.control);
-            root.setProperty('--hover', theme.hover);
-            root.setProperty('--active', theme.active);
-            root.setProperty('--accent', theme.accent);
+            const bg = t.bg || '#10091c';
+            const panel = t.panel || '#1e1036';
+            const control = t.control || '#28144a';
+            const hover = t.hover || shiftHex(control, 18);
+            const active = t.active || shiftHex(control, 32);
+            const accent = t.accent || '#b89aff';
+
+            root.setProperty('--bg', bg);
+            root.setProperty('--panel', panel);
+            root.setProperty('--control', control);
+            root.setProperty('--hover', hover);
+            root.setProperty('--active', active);
+            root.setProperty('--accent', accent);
 
             const pupil = $('logo-pupil');
-            if (pupil) pupil.setAttribute('fill', theme.panel);
+            if (pupil) pupil.setAttribute('fill', panel);
 
-            if ($('theme-bg')) $('theme-bg').value = theme.bg;
-            if ($('theme-panel')) $('theme-panel').value = theme.panel;
-            if ($('theme-control')) $('theme-control').value = theme.control;
-            if ($('theme-accent')) $('theme-accent').value = theme.accent;
+            if ($('theme-bg')) $('theme-bg').value = bg;
+            if ($('theme-panel')) $('theme-panel').value = panel;
+            if ($('theme-control')) $('theme-control').value = control;
+            if ($('theme-accent')) $('theme-accent').value = accent;
         }
 
         function applyUserSettings(settings) {
             userSettings = {
-                username: settings?.username?.trim() || 'user',
+                username: settings?.username || 'user',
                 theme: { ...THEME_PRESETS.oneir, ...(settings?.theme || {}) }
             };
-            $('welcome-heading').textContent = `Welcome back, ${userSettings.username}!`;
+            if ($('welcome-heading')) {
+                $('welcome-heading').textContent = `Welcome back, ${userSettings.username}!`;
+            }
             if ($('setting-username')) {
                 $('setting-username').value = userSettings.username === 'user' ? '' : userSettings.username;
             }
             applyThemeColors(userSettings.theme);
+            saveLocal('settings', userSettings);
         }
 
         async function persistSettings() {
+            saveLocal('settings', userSettings);
             if (db && currentUser) {
-                await setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'settings', 'preferences'), userSettings);
+                await setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'profile', 'settings'), userSettings);
             }
         }
 
         // ---------------------------------------------------------
-        // 3. FIREBASE INITIALIZATION & REAL-TIME SYNC
+        // 3. SHARED NETWORK STORAGE SYNC
         // ---------------------------------------------------------
         async function initCloudSync() {
             try {
-                if (typeof __firebase_config === 'undefined') {
-                    throw new Error('No cloud config');
+                if (typeof __firebase_config === 'undefined' || !__firebase_config) {
+                    if ($('wifi-sync-status')) {
+                        $('wifi-sync-status').textContent = 'Network unavailable';
+                    }
+                    renderPosts();
+                    return;
                 }
                 const firebaseConfig = JSON.parse(__firebase_config);
-                app = initializeApp(firebaseConfig);
+                const app = initializeApp(firebaseConfig);
+                const auth = getAuth(app);
                 db = getFirestore(app);
-                auth = getAuth(app);
 
                 if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
                     await signInWithCustomToken(auth, __initial_auth_token);
@@ -838,51 +899,61 @@
                 }
 
                 onAuthStateChanged(auth, (user) => {
-                    if (!user) return;
                     currentUser = user;
-                    attachListeners(user.uid);
+                    if (!user) return;
+
+                    networkReady = true;
+                    if ($('wifi-sync-status')) {
+                        $('wifi-sync-status').textContent = 'Stored on Network · Connected';
+                    }
+
+                    onSnapshot(doc(db, 'artifacts', appId, 'users', user.uid, 'profile', 'settings'), (snap) => {
+                        if (snap.exists()) {
+                            applyUserSettings(snap.data());
+                        }
+                    }, (err) => {
+                        console.error('Settings sync error:', err);
+                    });
+
+                    onSnapshot(collection(db, 'artifacts', appId, 'users', user.uid, 'dreams'), (snap) => {
+                        dreams = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+                        saveLocal('dreams', dreams);
+                        renderDreams();
+                        renderDashboard();
+                    }, (err) => {
+                        console.error('Dreams sync error:', err);
+                    });
+
+                    onSnapshot(collection(db, 'artifacts', appId, 'users', user.uid, 'chatMessages'), (snap) => {
+                        messages = snap.docs
+                            .map(d => ({ id: d.id, ...d.data() }))
+                            .sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+                        saveLocal('messages', messages);
+                        renderChat();
+                    }, (err) => {
+                        console.error('Chat sync error:', err);
+                    });
+
+                    // Live network listener for shared forum posts (source of truth)
+                    onSnapshot(collection(db, 'artifacts', appId, 'public', 'data', 'forumPosts'), (snap) => {
+                        posts = snap.docs
+                            .map(d => ({ id: d.id, ...d.data() }))
+                            .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+                        renderPosts();
+                    }, (err) => {
+                        console.error('Forum network error:', err);
+                        if ($('wifi-sync-status')) {
+                            $('wifi-sync-status').textContent = 'Network sync error';
+                        }
+                    });
                 });
-            } catch {
-                renderAll();
-            }
-        }
-
-        function attachListeners(userId) {
-            if (!db || !currentUser) return;
-
-            // Private User Settings
-            const settingsDoc = doc(db, 'artifacts', appId, 'users', userId, 'settings', 'preferences');
-            onSnapshot(settingsDoc, (snap) => {
-                if (snap.exists()) {
-                    applyUserSettings(snap.data());
+            } catch (err) {
+                console.error('Cloud initialization failed:', err);
+                if ($('wifi-sync-status')) {
+                    $('wifi-sync-status').textContent = 'Network unavailable';
                 }
-            }, () => {});
-
-            // Private User Dream Journal
-            const dreamsCol = collection(db, 'artifacts', appId, 'users', userId, 'dreams');
-            onSnapshot(dreamsCol, (snapshot) => {
-                dreams = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
-                renderDreams();
-                renderDashboard();
-            }, () => {});
-
-            // Private User Chat Messages
-            const chatCol = collection(db, 'artifacts', appId, 'users', userId, 'chatMessages');
-            onSnapshot(chatCol, (snapshot) => {
-                const loaded = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
-                loaded.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
-                messages = loaded;
-                renderChat();
-            }, () => {});
-
-            // Shared Public Forum Posts
-            const forumCol = collection(db, 'artifacts', appId, 'public', 'data', 'forumPosts');
-            onSnapshot(forumCol, (snapshot) => {
-                const loadedPosts = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
-                loadedPosts.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-                posts = loadedPosts;
                 renderPosts();
-            }, () => {});
+            }
         }
 
         // ---------------------------------------------------------
@@ -897,7 +968,6 @@
                 s.classList.remove('page-enter');
             });
 
-            // Trigger reflow to restart the fade + lower animation
             void page.offsetWidth;
             page.classList.add('page-enter');
 
@@ -911,7 +981,6 @@
 
             if (pagename === 'dashboard') renderDashboard();
             if (pagename === 'chat') renderChat();
-            if (pagename === 'social') renderPosts();
         };
 
         // ---------------------------------------------------------
@@ -928,8 +997,9 @@
                 el('small', `${d.date} · ${d.type}`, 'muted'),
                 el('p', d.body)
             );
-            if (d.tags) c.append(el('small', d.tags, 'muted'));
-
+            if (d.tags) {
+                c.append(el('small', `Dream signs: ${d.tags}`, 'muted'));
+            }
             if (actions) {
                 const bar = el('div', null, 'toolbar');
                 bar.append(
@@ -945,15 +1015,16 @@
                         $('dream-title').focus();
                     }),
                     button('Delete', async () => {
-                        if (!(await askConfirm('Delete dream', 'Delete this dream from your journal?'))) return;
-                        if (db && currentUser) {
+                        if (!(await askConfirm('Delete dream', 'Are you sure you want to delete this dream entry?', 'Delete'))) return;
+                        if (db && currentUser && d.id) {
                             await deleteDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'dreams', d.id));
-                        } else {
-                            dreams = dreams.filter(x => x.id !== d.id);
-                            renderDreams();
-                            renderDashboard();
                         }
+                        dreams = dreams.filter(x => x.id !== d.id);
+                        saveLocal('dreams', dreams);
                         if (editing === d.id) resetDream();
+                        renderDreams();
+                        renderDashboard();
+                        showNotice('Dream deleted.');
                     })
                 );
                 c.append(bar);
@@ -964,13 +1035,14 @@
         function renderDashboard() {
             const stats = $('stats');
             stats.replaceChildren();
-            for (const [label, n] of [
+            const counts = [
                 ['Dreams recorded', dreams.length],
                 ['Lucid dreams', dreams.filter(d => d.type === 'Lucid').length],
                 ['Nightmares', dreams.filter(d => d.type === 'Nightmare').length]
-            ]) {
+            ];
+            for (const [label, n] of counts) {
                 const c = el('div', null, 'stat');
-                c.append(el('strong', String(n)), el('span', label));
+                c.append(el('strong', n), el('span', label));
                 stats.append(c);
             }
 
@@ -996,8 +1068,11 @@
                 [d.title, d.body, d.tags].join(' ').toLowerCase().includes(q)
             );
 
-            if (!matches.length) list.append(el('p', 'No matching dreams.', 'muted'));
-            matches.forEach(d => list.append(dreamCard(d, true)));
+            if (!matches.length) {
+                list.append(el('p', 'No matching dreams.', 'muted'));
+            } else {
+                matches.forEach(d => list.append(dreamCard(d, true)));
+            }
         }
 
         function resetDream() {
@@ -1010,8 +1085,8 @@
 
         $('dream-form').addEventListener('submit', async (e) => {
             e.preventDefault();
-            const dreamId = editing || uid();
             const d = {
+                id: editing || uid(),
                 title: $('dream-title').value.trim(),
                 date: $('dream-date').value,
                 type: $('dream-type').value,
@@ -1023,14 +1098,13 @@
             $('save-dream-btn').disabled = true;
             try {
                 if (db && currentUser) {
-                    await setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'dreams', dreamId), d);
-                } else {
-                    const full = { id: dreamId, ...d };
-                    dreams = editing ? dreams.map(x => x.id === editing ? full : x) : [full, ...dreams];
-                    renderDreams();
-                    renderDashboard();
+                    await setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'dreams', d.id), d);
                 }
+                dreams = editing ? dreams.map(x => x.id === editing ? d : x) : [d, ...dreams];
+                saveLocal('dreams', dreams);
                 resetDream();
+                renderDreams();
+                renderDashboard();
                 showNotice('Dream saved.');
             } catch {
                 showNotice('Could not save dream.');
@@ -1044,156 +1118,328 @@
         $('filter').onchange = renderDreams;
 
         // ---------------------------------------------------------
-        // 6. ONEIR AI CHATBOT (GEMINI + WEB SEARCH + JOURNAL)
+        // 6. ONEIR NEURAL ENGINE & CHAT LOGIC
         // ---------------------------------------------------------
+        class OneirNeuralEngine {
+            constructor() {
+                this.corpus = [
+                    {
+                        id: 'MILD',
+                        isTechnique: true,
+                        name: 'MILD (Mnemonic Induction of Lucid Dreams)',
+                        keywords: ['mild', 'mnemonic', 'intention', 'memory', 'prospective', 'laberge', 'affirmation', 'repeat'],
+                        summary: 'Developed by Dr. Stephen LaBerge, MILD relies on prospective memory. As you drift off to sleep, recall a recent dream, spot an anomaly within it, and gently repeat to yourself: "Next time I am dreaming, I will remember that I am dreaming."'
+                    },
+                    {
+                        id: 'WILD',
+                        isTechnique: true,
+                        name: 'WILD (Wake Initiated Lucid Dream)',
+                        keywords: ['wild', 'wake', 'initiated', 'hypnagogic', 'hypnagogia', 'paralysis', 'anchor', 'transition', 'conscious'],
+                        summary: 'WILD allows you to enter a dream directly from waking awareness while keeping your mind lightly tethered to a passive anchor (such as your breath or faint hypnagogic imagery) as the body falls asleep.'
+                    },
+                    {
+                        id: 'WBTB',
+                        isTechnique: true,
+                        name: 'WBTB (Wake Back to Bed)',
+                        keywords: ['wbtb', 'wake', 'back', 'bed', 'alarm', 'hours', 'rem', 'window', 'interrupt'],
+                        summary: 'WBTB involves waking up after 5 to 6 hours of sleep—right before your longest, most vivid REM periods—staying quietly awake for 15 to 25 minutes to rouse your prefrontal cortex, and then returning to sleep.'
+                    },
+                    {
+                        id: 'SSILD',
+                        isTechnique: true,
+                        name: 'SSILD (Senses Initiated Lucid Dream)',
+                        keywords: ['ssild', 'senses', 'sight', 'hearing', 'touch', 'cycles', 'sensory', 'false', 'awakening'],
+                        summary: 'SSILD uses brief, effortless cycles of focusing on sight (behind closed eyelids), hearing, and bodily sensations. It primes your sensory awareness so that false awakenings and lucid transitions occur naturally.'
+                    },
+                    {
+                        id: 'REALITY_CHECKS',
+                        isTechnique: false,
+                        name: 'State Testing & Reality Checks',
+                        keywords: ['reality', 'check', 'checks', 'finger', 'palm', 'nose', 'pinch', 'clock', 'text', 'sign', 'habit'],
+                        summary: 'Effective reality checks—such as pinching your nostrils closed and seeing if you can still breathe—work best when paired with genuine curiosity about whether you are dreaming right now, rather than mechanical repetition.'
+                    },
+                    {
+                        id: 'RECALL',
+                        isTechnique: false,
+                        name: 'Dream Recall & Journaling',
+                        keywords: ['recall', 'remember', 'forget', 'journal', 'write', 'morning', 'wake', 'fragment'],
+                        summary: 'Before moving or checking your phone upon waking, lie still for a minute and let fragments of the dream surface. Writing down even a single emotion or image strengthens the neural pathway for recall.'
+                    },
+                    {
+                        id: 'STABILIZATION',
+                        isTechnique: false,
+                        name: 'Dream Stabilization & Clarity',
+                        keywords: ['stabilize', 'stabilization', 'blurry', 'fade', 'wake', 'spinning', 'rub', 'hands', 'ground'],
+                        summary: 'When a lucid dream begins to fade or feel unstable, engage your dream senses immediately—rub your dream hands together, feel the texture of nearby surfaces, and stay calm rather than overly excited.'
+                    },
+                    {
+                        id: 'NIGHTMARES',
+                        isTechnique: false,
+                        name: 'Nightmare Transformation & IRT',
+                        keywords: ['nightmare', 'scary', 'fear', 'monster', 'chase', 'terrifying', 'bad', 'anxiety'],
+                        summary: 'Becoming lucid inside a nightmare lets you face what frightens you with the steady knowledge that you are safe in bed. Imagery Rehearsal Therapy—rewriting a nightmare’s ending while awake—also reduces recurring distress.'
+                    }
+                ];
+            }
+
+            tokenize(text) {
+                return (text || '')
+                    .toLowerCase()
+                    .replace(/[^a-z0-9\s]/g, ' ')
+                    .split(/\s+/)
+                    .filter(w => w.length > 2);
+            }
+
+            scoreCorpus(query) {
+                const tokens = this.tokenize(query);
+                return this.corpus
+                    .map(node => {
+                        let score = 0;
+                        for (const tok of tokens) {
+                            if (node.keywords.includes(tok)) score += 3;
+                            else if (node.summary.toLowerCase().includes(tok)) score += 1;
+                        }
+                        return { node, score };
+                    })
+                    .filter(item => item.score > 0)
+                    .sort((a, b) => b.score - a.score);
+            }
+
+            analyzeJournal(dreamList) {
+                if (!dreamList.length) {
+                    return {
+                        count: 0,
+                        lucidCount: 0,
+                        topSigns: [],
+                        topWords: []
+                    };
+                }
+
+                const signCounts = {};
+                const wordCounts = {};
+                const stopWords = new Set(['the', 'and', 'was', 'were', 'that', 'with', 'for', 'from', 'into', 'have', 'had', 'this', 'there', 'they', 'them', 'then', 'when', 'what', 'where', 'which', 'their', 'about', 'around', 'like', 'just', 'very', 'could', 'would', 'dream', 'dreaming']);
+
+                for (const d of dreamList) {
+                    if (d.tags) {
+                        d.tags.split(',').map(t => t.trim().toLowerCase()).filter(Boolean).forEach(tag => {
+                            signCounts[tag] = (signCounts[tag] || 0) + 1;
+                        });
+                    }
+                    for (const tok of this.tokenize(`${d.title} ${d.body}`)) {
+                        if (!stopWords.has(tok) && tok.length > 3) {
+                            wordCounts[tok] = (wordCounts[tok] || 0) + 1;
+                        }
+                    }
+                }
+
+                const topSigns = Object.entries(signCounts).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k]) => k);
+                const topWords = Object.entries(wordCounts).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k]) => k);
+
+                return {
+                    count: dreamList.length,
+                    lucidCount: dreamList.filter(d => d.type === 'Lucid').length,
+                    topSigns,
+                    topWords
+                };
+            }
+
+            extractSchedule(query) {
+                const match = query.match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i);
+                if (!match) return null;
+
+                let hour = parseInt(match[1], 10);
+                const minute = parseInt(match[2] || '0', 10);
+                const meridiem = match[3].toUpperCase();
+
+                if (meridiem === 'PM' && hour !== 12) hour += 12;
+                if (meridiem === 'AM' && hour === 12) hour = 0;
+
+                const formatTime = (totalMins) => {
+                    const wrapped = ((totalMins % 1440) + 1440) % 1440;
+                    let h = Math.floor(wrapped / 60);
+                    const m = wrapped % 60;
+                    const suffix = h >= 12 ? 'PM' : 'AM';
+                    h = h % 12 || 12;
+                    return `${h}:${String(m).padStart(2, '0')} ${suffix}`;
+                };
+
+                const bedMins = hour * 60 + minute;
+                return {
+                    bedtime: formatTime(bedMins),
+                    wbtbWake: formatTime(bedMins + 330),
+                    returnSleep: formatTime(bedMins + 350),
+                    finalWake: formatTime(bedMins + 480)
+                };
+            }
+
+            async searchWeb(query) {
+                const sources = [];
+                let snippet = '';
+                const cleanQ = query
+                    .replace(/\b(search|web|google|look up|find|research|tell me about|what is|who is|explain)\b/gi, ' ')
+                    .replace(/[^\w\s-]/g, ' ')
+                    .trim();
+
+                if (!cleanQ) return { snippet: '', sources: [] };
+
+                try {
+                    const wikiUrl = `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(cleanQ)}&utf8=&format=json&origin=*&srlimit=2`;
+                    const res = await fetch(wikiUrl);
+                    if (res.ok) {
+                        const data = await res.json();
+                        const hits = data?.query?.search || [];
+                        if (hits.length) {
+                            const top = hits[0];
+                            snippet = top.snippet.replace(/<[^>]+>/g, '').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+                            hits.forEach(h => {
+                                sources.push({
+                                    title: `Wikipedia: ${h.title}`,
+                                    url: `https://en.wikipedia.org/wiki/${encodeURIComponent(h.title.replace(/\s+/g, '_'))}`
+                                });
+                            });
+                        }
+                    }
+                } catch {
+                    // Graceful offline fallback
+                }
+
+                return { snippet, sources };
+            }
+
+            async generateResponse(userQuery, dreamList, history, username) {
+                const name = username && username !== 'user' ? username : 'my friend';
+                const qLower = userQuery.toLowerCase();
+                const journalStats = this.analyzeJournal(dreamList);
+                const ranked = this.scoreCorpus(userQuery);
+                const schedule = this.extractSchedule(userQuery);
+
+                const isTroubleshooting = /\b(difficult|hard|can't|cannot|failing|struggl|why isn't|not working|stuck|plateau|so long)\b/.test(qLower);
+                const isJournalReview = /\b(journal|my dreams|dream signs|patterns|analyze my|review my|what do i dream)\b/.test(qLower);
+                const isPlanRequest = !isTroubleshooting && (
+                    /\b(plan|routine|schedule|method|step by step|steps|combine|using)\b/.test(qLower) ||
+                    schedule !== null
+                );
+                const wantsWebSearch = /\b(search|look up|research|study|studies|science|scientific|wikipedia|article|evidence)\b/.test(qLower);
+
+                let sources = [];
+                let webNote = '';
+                if (wantsWebSearch) {
+                    const webResult = await this.searchWeb(userQuery);
+                    sources = webResult.sources;
+                    if (webResult.snippet) {
+                        webNote = `\n\nFrom the broader archives I consulted: "${webResult.snippet}..."`;
+                    }
+                }
+
+                // 1. Journal Review
+                if (isJournalReview) {
+                    if (!journalStats.count) {
+                        return {
+                            reply: `Well now, ${name}, I had a quiet look through your journal, and its pages are still waiting for your very first entry. Jot down whatever fragments you remember upon waking—even a single color or feeling—and I will gladly help you uncover your personal dream signs.`,
+                            sources
+                        };
+                    }
+                    const signsLine = journalStats.topSigns.length
+                        ? `Your most frequent dream signs are ${journalStats.topSigns.join(', ')}.`
+                        : `You haven't tagged specific dream signs yet, though recurring motifs in your writing include ${journalStats.topWords.join(', ') || 'vivid settings and emotions'}.`;
+                    return {
+                        reply: `I have been reading through your ${journalStats.count} recorded ${journalStats.count === 1 ? 'dream' : 'dreams'}, ${name}—and you have already achieved lucidity in ${journalStats.lucidCount} of them. ${signsLine}\n\nWhenever you notice those familiar themes during your waking day, pause for a quiet moment and test your state. In time, that habit will carry right across the threshold of sleep.${webNote}`,
+                        sources
+                    };
+                }
+
+                // 2. Troubleshooting / Frustration
+                if (isTroubleshooting) {
+                    const personalTip = journalStats.count
+                        ? `Looking at your ${journalStats.count} journal entries, lean into your recurring themes (${(journalStats.topSigns.length ? journalStats.topSigns : journalStats.topWords).join(', ') || 'unusual details'}) rather than forcing new tricks every night.`
+                        : `Start by recording at least one dream each morning in your Journal; awareness in sleep grows from the soil of strong recall.`;
+                    return {
+                        reply: `Take heart, ${name}. Lucid dreaming asks the mind to do something quite unusual: to keep the lantern of self-awareness lit while the body rests deeply. Most travelers hit a quiet spell before their breakthrough, usually for a few gentle reasons:\n\n1. Mechanical Reality Checks: Testing your state on autopilot without truly questioning whether you might be dreaming right now.\n2. Technique Hopping: Changing methods every two or three nights before your mind has time to learn the rhythm of one.\n3. Rushing Early Sleep: Attempting induction at the start of the night, when deep slow-wave sleep dominates and REM periods are brief.\n\n${personalTip} Patience is half the craft.${webNote}`,
+                        sources
+                    };
+                }
+
+                // 3. Personalized Multi-Technique Schedule
+                if (isPlanRequest) {
+                    const techNodes = ranked.filter(r => r.node.isTechnique).map(r => r.node);
+                    const chosenNames = techNodes.length ? techNodes.map(t => t.id).join(' + ') : 'WBTB + MILD';
+                    const timingBlock = schedule
+                        ? `Since you turn in around ${schedule.bedtime}, set a gentle alarm for ${schedule.wbtbWake} (about 5.5 hours into your rest), plan to return to bed around ${schedule.returnSleep}, and let your morning rest conclude near ${schedule.finalWake}.`
+                        : `Set a gentle alarm for 5 to 6 hours after you fall asleep so you awaken right before your longest, richest REM window.`;
+
+                    const hasSSILD = techNodes.some(t => t.id === 'SSILD');
+                    const hasWILD = techNodes.some(t => t.id === 'WILD');
+                    const inductionStep = hasSSILD
+                        ? `2. SSILD Sensory Cycles:\nOnce back under the covers, close your eyes and cycle calmly through sight (observing the dark behind your eyelids), hearing (listening to faint room sounds), and bodily sensations—three short cycles of 10 seconds each, followed by three slower cycles of 30 seconds.`
+                        : hasWILD
+                        ? `2. Gentle WILD Anchor:\nLie comfortably still and let your body grow heavy while keeping a whisper-light attention on your breath or shifting hypnagogic patterns until the dream scene forms around you.`
+                        : `2. MILD Intention Anchor:\nRecall a recent dream from your journal, picture yourself spotting an anomaly inside it, and repeat calmly: "Next time I am dreaming, I will remember I am dreaming."`;
+
+                    const signHint = journalStats.topSigns.length
+                        ? ` Keep a special eye out for your personal dream signs: ${journalStats.topSigns.join(', ')}.`
+                        : '';
+
+                    return {
+                        reply: `Very well, ${name}. Here is a steady, unhurried ${chosenNames} routine crafted for your rest:\n\n1. Preparation & WBTB Timing:\n${timingBlock} Stay awake for 15 to 20 minutes in dim light, reading over a dream or two without looking at bright screens.\n\n${inductionStep}\n\n3. False Awakening Check & Stabilization:\nBecause late-morning REM cycles often bring vivid false awakenings, perform a calm nose-pinch reality check the moment you believe you have woken up.${signHint}${webNote}`,
+                        sources
+                    };
+                }
+
+                // 4. General Knowledge Recall + Conversation Context
+                if (ranked.length) {
+                    const topNodes = ranked.slice(0, 2).map(r => r.node);
+                    const body = topNodes.map(n => `${n.name}:\n${n.summary}`).join('\n\n');
+                    return {
+                        reply: `Ah, a fine question, ${name}. Let us look at what the craft of lucid dreaming teaches:\n\n${body}${webNote}`,
+                        sources
+                    };
+                }
+
+                // 5. Thoughtful Grandfather Fallback
+                const prevUserMsg = [...history].reverse().find(m => m.role === 'user' && m.content !== userQuery);
+                const contextRemark = prevUserMsg
+                    ? `Bearing in mind what we were just discussing, tell me a little more about what you experienced or hope to practice.`
+                    : `You may ask me about MILD, WILD, WBTB, or SSILD, ask me to review patterns in your Dream Journal, or request a personalized sleep routine.`;
+
+                return {
+                    reply: `I am listening closely, ${name}. ${contextRemark}${webNote}`,
+                    sources
+                };
+            }
+        }
+
+        const oneirEngine = new OneirNeuralEngine();
+
         function renderChat() {
             const box = $('messages');
             box.replaceChildren();
 
             if (!messages.length) {
-                box.append(el('div', 'Ask me about dream recall, lucid dreaming, your dream journal, or sleep research.', 'message'));
+                const name = userSettings.username !== 'user' ? userSettings.username : 'traveler';
+                box.append(el('div', `Good evening, ${name}. Pull up a chair—ask me about lucid dreaming techniques, your dream journal, or sleep science whenever you are ready.`, 'message'));
+                return;
             }
 
             messages.forEach(m => {
-                const msgDiv = el('div', m.content, 'message ' + (m.role === 'user' ? 'user' : ''));
-                if (m.sources && Array.isArray(m.sources) && m.sources.length > 0) {
+                const bubble = el('div', null, 'message ' + (m.role === 'user' ? 'user' : ''));
+                bubble.append(el('p', m.content));
+
+                if (Array.isArray(m.sources) && m.sources.length) {
                     const srcBox = el('div', null, 'sources-box');
                     srcBox.append(el('span', 'Sources:'));
-                    m.sources.slice(0, 4).forEach(src => {
-                        const a = document.createElement('a');
-                        a.href = src.uri;
+                    m.sources.forEach(s => {
+                        const a = el('a', s.title, 'source-link');
+                        a.href = s.url;
                         a.target = '_blank';
                         a.rel = 'noopener noreferrer';
-                        a.className = 'source-link';
-                        a.textContent = src.title || 'Link';
                         srcBox.append(a);
                     });
-                    msgDiv.append(srcBox);
+                    bubble.append(srcBox);
                 }
-                box.append(msgDiv);
+
+                box.append(bubble);
             });
-
             box.scrollTop = box.scrollHeight;
-        }
-
-        function buildJournalContext() {
-            if (!dreams.length) {
-                return "User's Dream Journal is currently empty (0 entries).";
-            }
-            const entries = sortedDreams().slice(0, 15).map((d, i) =>
-                `${i + 1}. [${d.date}] (${d.type}) "${d.title}" — Dream signs: ${d.tags || 'none'} | Story: ${d.body}`
-            ).join('\n');
-            return `USER'S DREAM JOURNAL (${dreams.length} total dreams):\n${entries}`;
-        }
-
-        async function saveChatMessage(msg) {
-            if (db && currentUser) {
-                await setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'chatMessages', msg.id), msg);
-            } else {
-                messages.push(msg);
-                renderChat();
-            }
-        }
-
-        async function callOneirAI(userQuery) {
-            const apiKey = "";
-            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
-
-            const nameInstruction = userSettings.username && userSettings.username !== 'user'
-                ? `The user's name is "${userSettings.username}". Address them naturally by name when appropriate.`
-                : `The user has not set a custom name yet.`;
-
-            const systemPrompt = `You are Oneir, an AI assistant specialized in lucid dreaming, dream sign pattern detection, dream recall, and sleep science.
-${nameInstruction}
-You have direct access to the user's Dream Journal below so you can read and analyze their dreams whenever they ask. You also have Google Search grounding enabled to look up scientific research and lucid dreaming methods (MILD, WILD, SSILD, WBTB, reality checks).
-Keep your answers clear, helpful, insightful, and friendly.
-
-${buildJournalContext()}`;
-
-            // Build clean alternating user/model conversation history
-            const recent = messages
-                .slice(-10)
-                .filter(m => m.content && !m.content.startsWith('Could not reach Oneir'));
-
-            const history = [];
-            for (const m of recent) {
-                const role = m.role === 'user' ? 'user' : 'model';
-                if (history.length > 0 && history[history.length - 1].role === role) {
-                    history[history.length - 1].parts[0].text += '\n' + m.content;
-                } else {
-                    history.push({ role, parts: [{ text: m.content }] });
-                }
-            }
-
-            // Ensure the current userQuery is always included at the end of contents
-            if (history.length === 0) {
-                history.push({ role: 'user', parts: [{ text: userQuery }] });
-            } else if (history[history.length - 1].role !== 'user') {
-                history.push({ role: 'user', parts: [{ text: userQuery }] });
-            } else if (!history[history.length - 1].parts[0].text.includes(userQuery)) {
-                history[history.length - 1].parts[0].text += '\n' + userQuery;
-            }
-
-            // Try with Google Search grounding first, fallback to standard generation if needed
-            const attemptRequest = async (useSearch) => {
-                const payload = {
-                    contents: history,
-                    systemInstruction: {
-                        parts: [{ text: systemPrompt }]
-                    }
-                };
-                if (useSearch) {
-                    payload.tools = [{ "google_search": {} }];
-                }
-
-                const delays = [1000, 2000, 4000];
-                let lastErr = null;
-
-                for (let i = 0; i <= delays.length; i++) {
-                    try {
-                        const response = await fetch(apiUrl, {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify(payload)
-                        });
-
-                        if (!response.ok) {
-                            throw new Error(`HTTP ${response.status}`);
-                        }
-
-                        const result = await response.json();
-                        const candidate = result.candidates?.[0];
-                        const parts = candidate?.content?.parts || [];
-                        const text = parts.map(p => p.text || '').join('').trim();
-
-                        if (!text) {
-                            throw new Error('Empty response');
-                        }
-
-                        let sources = [];
-                        const attributions = candidate?.groundingMetadata?.groundingAttributions;
-                        if (Array.isArray(attributions)) {
-                            sources = attributions
-                                .map(a => ({ uri: a.web?.uri, title: a.web?.title }))
-                                .filter(s => s.uri && s.title);
-                        }
-
-                        return { text, sources };
-                    } catch (err) {
-                        lastErr = err;
-                        if (i < delays.length) {
-                            await new Promise(r => setTimeout(r, delays[i]));
-                        }
-                    }
-                }
-                throw lastErr;
-            };
-
-            try {
-                return await attemptRequest(true);
-            } catch {
-                return await attemptRequest(false);
-            }
         }
 
         $('chat-form').onsubmit = async (e) => {
@@ -1202,34 +1448,55 @@ ${buildJournalContext()}`;
             const q = $('chat-input').value.trim();
             if (!q) return;
 
-            $('chat-input').value = '';
-            busy = true;
-            $('send').disabled = true;
-            $('chat-status').textContent = 'Oneir is thinking...';
-
-            await saveChatMessage({
+            const userMsg = {
                 id: uid(),
                 role: 'user',
                 content: q,
                 timestamp: Date.now()
-            });
+            };
+
+            messages.push(userMsg);
+            $('chat-input').value = '';
+            saveLocal('messages', messages);
+            renderChat();
+
+            if (db && currentUser) {
+                setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'chatMessages', userMsg.id), userMsg).catch(() => {});
+            }
+
+            busy = true;
+            $('send').disabled = true;
+            $('chat-status').textContent = 'Oneir is reflecting...';
+
+            const thinking = el('div', null, 'thinking-message');
+            thinking.append(el('span', null, 'pulse-dot'), el('span', 'Oneir is consulting your journal and archives...'));
+            $('messages').append(thinking);
+            $('messages').scrollTop = $('messages').scrollHeight;
 
             try {
-                const { text, sources } = await callOneirAI(q);
-                await saveChatMessage({
+                const { reply, sources } = await oneirEngine.generateResponse(q, dreams, messages, userSettings.username);
+                const assistantMsg = {
                     id: uid(),
                     role: 'assistant',
-                    content: text,
-                    sources,
-                    timestamp: Date.now() + 1
-                });
-            } catch (err) {
-                await saveChatMessage({
+                    content: reply,
+                    sources: sources || [],
+                    timestamp: Date.now()
+                };
+
+                messages.push(assistantMsg);
+                saveLocal('messages', messages);
+
+                if (db && currentUser) {
+                    setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'chatMessages', assistantMsg.id), assistantMsg).catch(() => {});
+                }
+            } catch {
+                messages.push({
                     id: uid(),
                     role: 'assistant',
-                    content: `Could not reach Oneir right now (${err?.message || 'Network error'}). Please try again.`,
-                    timestamp: Date.now() + 1
+                    content: 'Forgive me, my thoughts tangled for a moment. Please ask me again.',
+                    timestamp: Date.now()
                 });
+                saveLocal('messages', messages);
             } finally {
                 busy = false;
                 $('send').disabled = false;
@@ -1240,94 +1507,125 @@ ${buildJournalContext()}`;
 
         $('clear-chat').onclick = async () => {
             if (busy) return;
-            if (!(await askConfirm('Clear chat', 'Clear chat history?', 'Clear'))) return;
+            if (!(await askConfirm('Clear chat', 'Clear your conversation history with Oneir?', 'Clear chat'))) return;
             if (db && currentUser) {
-                const copy = [...messages];
-                for (const m of copy) {
-                    await deleteDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'chatMessages', m.id));
+                for (const m of messages) {
+                    if (m.id) {
+                        deleteDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'chatMessages', m.id)).catch(() => {});
+                    }
                 }
-            } else {
-                messages = [];
-                renderChat();
             }
+            messages = [];
+            saveLocal('messages', messages);
+            renderChat();
+            showNotice('Chat cleared.');
         };
 
         // ---------------------------------------------------------
-        // 7. SHARED COMMUNITY FORUM LOGIC
+        // 7. SHARED COMMUNITY FORUM LOGIC (NETWORK STORED)
         // ---------------------------------------------------------
         function renderPosts() {
             const list = $('posts');
             const f = $('post-filter').value;
             list.replaceChildren();
 
-            const visible = posts.filter(p => f === 'All' || p.category === f);
-            if (!visible.length) {
-                list.append(el('p', 'No community posts yet.', 'muted'));
+            if (!networkReady && !posts.length) {
+                list.append(el('p', 'Loading posts from the network...', 'muted'));
                 return;
             }
 
-            const myUid = currentUser?.uid || 'local-user';
+            const visible = posts.filter(p => f === 'All' || p.category === f);
+            if (!visible.length) {
+                list.append(el('p', 'No community posts on the network in this category yet. Start the conversation!', 'muted'));
+                return;
+            }
 
             visible.forEach(p => {
                 const c = el('article', null, 'entry');
+                const authorTag = p.authorName ? ` · by ${p.authorName}` : '';
                 c.append(
-                    el('small', `${p.category} · Shared post`, 'muted'),
+                    el('small', `${p.category}${authorTag}`, 'muted'),
                     el('strong', p.title),
                     el('p', p.body)
                 );
 
-                const likes = Array.isArray(p.likes) ? p.likes : [];
-                const hasLiked = likes.includes(myUid);
-
                 const bar = el('div', null, 'toolbar');
+                const likes = typeof p.likes === 'number' ? p.likes : 0;
+
                 bar.append(
-                    button(`${hasLiked ? 'Unlike' : 'Like'} · ${likes.length}`, async () => {
-                        const updated = hasLiked ? likes.filter(id => id !== myUid) : [...likes, myUid];
-                        if (db && currentUser) {
-                            await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'forumPosts', p.id), { likes: updated });
-                        } else {
-                            p.likes = updated;
-                            renderPosts();
+                    button(`Upvote · ${likes}`, async () => {
+                        if (!db || !currentUser) {
+                            showNotice('Still connecting to the network...');
+                            return;
                         }
+                        try {
+                            await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'forumPosts', p.id), {
+                                likes: likes + 1
+                            });
+                        } catch {
+                            showNotice('Could not save upvote to the network.');
+                        }
+                    }),
+                    button('Ask Oneir', () => {
+                        swapPage('chat');
+                        $('chat-input').value = `Analyze this community dream post titled "${p.title}": ${p.body.slice(0, 400)}`;
+                        $('chat-input').focus();
                     })
                 );
 
-                if (p.authorId === myUid) {
+                if (currentUser && p.authorId === currentUser.uid) {
                     bar.append(button('Delete', async () => {
-                        if (!(await askConfirm('Delete post', 'Delete this post from the forum?'))) return;
-                        if (db && currentUser) {
+                        if (!db || !currentUser) return;
+                        if (!(await askConfirm('Delete post', 'Remove this post from the network forum?', 'Delete'))) return;
+                        try {
                             await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'forumPosts', p.id));
-                        } else {
-                            posts = posts.filter(x => x.id !== p.id);
-                            renderPosts();
+                            showNotice('Post removed from the network.');
+                        } catch {
+                            showNotice('Could not delete post from the network.');
                         }
                     }));
                 }
 
                 c.append(bar);
 
-                const comments = Array.isArray(p.comments) ? p.comments : [];
-                comments.forEach(t => c.append(el('p', t, 'message')));
+                (p.comments || []).forEach(comment => {
+                    const text = typeof comment === 'string' ? comment : `${comment.author ? comment.author + ': ' : ''}${comment.text}`;
+                    c.append(el('p', text, 'message'));
+                });
 
                 const form = el('form', null, 'toolbar');
                 const input = el('input');
-                input.placeholder = 'Write a comment';
+                input.placeholder = 'Write a reply';
                 input.required = true;
                 input.maxLength = 1000;
-                const submit = el('button', 'Comment');
+                const submit = el('button', 'Reply');
                 form.append(input, submit);
 
                 form.onsubmit = async (e) => {
                     e.preventDefault();
+                    if (!db || !currentUser) {
+                        showNotice('Still connecting to the network...');
+                        return;
+                    }
                     const t = input.value.trim();
                     if (!t) return;
-                    const updatedComments = [...comments, t];
-                    input.value = '';
-                    if (db && currentUser) {
-                        await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'forumPosts', p.id), { comments: updatedComments });
-                    } else {
-                        p.comments = updatedComments;
-                        renderPosts();
+                    submit.disabled = true;
+                    const newComment = {
+                        author: userSettings.username !== 'user' ? userSettings.username : 'Dreamer',
+                        authorId: currentUser.uid,
+                        text: t,
+                        createdAt: Date.now()
+                    };
+                    const nextComments = [...(p.comments || []), newComment];
+                    try {
+                        await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'forumPosts', p.id), {
+                            comments: nextComments
+                        });
+                        input.value = '';
+                    } catch {
+                        showNotice('Could not post reply to the network.');
+                    } finally {
+                        submit.disabled = false;
                     }
                 };
 
@@ -1338,36 +1636,33 @@ ${buildJournalContext()}`;
 
         $('post-form').onsubmit = async (e) => {
             e.preventDefault();
+            if (!db || !currentUser) {
+                showNotice('Connecting to the network—please try again in a moment.');
+                return;
+            }
             const title = $('post-title').value.trim();
             const body = $('post-body').value.trim();
-            const category = $('post-category').value;
             if (!title || !body) return;
 
             $('publish-post-btn').disabled = true;
-            const postId = uid();
-            const myUid = currentUser?.uid || 'local-user';
             const newPost = {
-                authorId: myUid,
                 title,
                 body,
-                category,
-                createdAt: Date.now(),
-                likes: [],
-                comments: []
+                category: $('post-category').value,
+                authorId: currentUser.uid,
+                authorName: userSettings.username !== 'user' ? userSettings.username : 'Dreamer',
+                likes: 0,
+                comments: [],
+                createdAt: Date.now()
             };
 
             try {
-                if (db && currentUser) {
-                    await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'forumPosts', postId), newPost);
-                } else {
-                    posts.unshift({ id: postId, ...newPost });
-                    renderPosts();
-                }
+                await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'forumPosts'), newPost);
                 e.target.reset();
                 $('post-filter').value = 'All';
-                showNotice('Post shared.');
+                showNotice('Post saved and published to the network.');
             } catch {
-                showNotice('Could not share post.');
+                showNotice('Could not save post to the network.');
             } finally {
                 $('publish-post-btn').disabled = false;
             }
@@ -1376,22 +1671,15 @@ ${buildJournalContext()}`;
         $('post-filter').onchange = renderPosts;
 
         // ---------------------------------------------------------
-        // 8. SETTINGS LOGIC
+        // 8. SETTINGS HANDLERS
         // ---------------------------------------------------------
         $('profile-form').onsubmit = async (e) => {
             e.preventDefault();
             const rawName = $('setting-username').value.trim();
             userSettings.username = rawName || 'user';
             applyUserSettings(userSettings);
-            $('save-profile-btn').disabled = true;
-            try {
-                await persistSettings();
-                showNotice(`Name updated to ${userSettings.username}.`);
-            } catch {
-                showNotice('Could not save profile.');
-            } finally {
-                $('save-profile-btn').disabled = false;
-            }
+            await persistSettings();
+            showNotice(`Welcome name updated to "${userSettings.username}".`);
         };
 
         window.applyPresetTheme = async function(presetKey) {
@@ -1399,106 +1687,92 @@ ${buildJournalContext()}`;
             if (!preset) return;
             userSettings.theme = { ...preset };
             applyThemeColors(userSettings.theme);
-            try {
-                await persistSettings();
-                showNotice('Theme updated.');
-            } catch {
-                showNotice('Theme applied.');
-            }
+            await persistSettings();
+            showNotice('Theme applied.');
         };
 
-        ['theme-bg', 'theme-panel', 'theme-control', 'theme-accent'].forEach(id => {
-            $(id).addEventListener('input', () => {
-                applyThemeColors({
-                    bg: $('theme-bg').value,
-                    panel: $('theme-panel').value,
-                    control: $('theme-control').value,
-                    accent: $('theme-accent').value
-                });
-            });
-        });
-
         $('save-theme-btn').onclick = async () => {
+            const bg = $('theme-bg').value;
+            const panel = $('theme-panel').value;
+            const control = $('theme-control').value;
+            const accent = $('theme-accent').value;
+
             userSettings.theme = {
-                bg: $('theme-bg').value,
-                panel: $('theme-panel').value,
-                control: $('theme-control').value,
-                hover: shiftHex($('theme-control').value, 18),
-                active: shiftHex($('theme-control').value, 32),
-                accent: $('theme-accent').value
+                bg,
+                panel,
+                control,
+                hover: shiftHex(control, 18),
+                active: shiftHex(control, 32),
+                accent
             };
             applyThemeColors(userSettings.theme);
-            $('save-theme-btn').disabled = true;
-            try {
-                await persistSettings();
-                showNotice('Custom theme saved.');
-            } catch {
-                showNotice('Custom theme applied.');
-            } finally {
-                $('save-theme-btn').disabled = false;
-            }
+            await persistSettings();
+            showNotice('Custom theme saved.');
         };
 
         $('export-data-btn').onclick = () => {
-            const dataStr = JSON.stringify({ username: userSettings.username, dreams }, null, 2);
-            const blob = new Blob([dataStr], { type: 'application/json' });
+            const payload = JSON.stringify({
+                exportedAt: new Date().toISOString(),
+                username: userSettings.username,
+                dreams
+            }, null, 2);
+            const blob = new Blob([payload], { type: 'application/json' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = `oneir-journal-${today()}.json`;
+            a.download = `oneir-dreams-${today()}.json`;
             a.click();
             URL.revokeObjectURL(url);
             showNotice('Dream journal exported.');
         };
 
         $('clear-dreams-btn').onclick = async () => {
-            if (!(await askConfirm('Clear dreams', 'Permanently delete all dreams from your journal?', 'Clear all'))) return;
+            if (!(await askConfirm('Clear all dreams', 'Permanently delete all recorded dreams from your journal?', 'Clear dreams'))) return;
             if (db && currentUser) {
-                const copy = [...dreams];
-                for (const d of copy) {
-                    await deleteDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'dreams', d.id));
+                for (const d of dreams) {
+                    if (d.id) {
+                        await deleteDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'dreams', d.id));
+                    }
                 }
-            } else {
-                dreams = [];
-                renderDreams();
-                renderDashboard();
             }
-            resetDream();
+            dreams = [];
+            saveLocal('dreams', dreams);
+            renderDreams();
+            renderDashboard();
             showNotice('All dreams cleared.');
         };
 
         $('clear-all-btn').onclick = async () => {
-            if (!(await askConfirm('Reset all data', 'Delete all dreams, chat history, and reset your settings to default?', 'Reset everything'))) return;
+            if (!(await askConfirm('Reset all data', 'Delete all dreams, chat messages, and reset your profile & theme to defaults?', 'Reset all'))) return;
             if (db && currentUser) {
-                for (const d of [...dreams]) {
-                    await deleteDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'dreams', d.id));
+                for (const d of dreams) {
+                    if (d.id) await deleteDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'dreams', d.id));
                 }
-                for (const m of [...messages]) {
-                    await deleteDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'chatMessages', m.id));
+                for (const m of messages) {
+                    if (m.id) await deleteDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'chatMessages', m.id));
                 }
             }
             dreams = [];
             messages = [];
-            applyUserSettings({ username: 'user', theme: { ...THEME_PRESETS.oneir } });
+            userSettings = { username: 'user', theme: { ...THEME_PRESETS.oneir } };
+            saveLocal('dreams', dreams);
+            saveLocal('messages', messages);
+            applyUserSettings(userSettings);
             await persistSettings();
-            resetDream();
-            renderAll();
-            showNotice('All data reset.');
+            renderDreams();
+            renderDashboard();
+            renderChat();
+            showNotice('All personal data and settings reset.');
         };
 
         // ---------------------------------------------------------
-        // 9. BOOTSTRAP
+        // 9. INITIALIZATION
         // ---------------------------------------------------------
-        function renderAll() {
-            renderDashboard();
-            renderDreams();
-            renderChat();
-            renderPosts();
-        }
-
         applyUserSettings(userSettings);
         resetDream();
-        renderAll();
+        renderDreams();
+        renderPosts();
+        renderChat();
         swapPage('dashboard');
         initCloudSync();
     </script>
